@@ -5,7 +5,7 @@ import asyncio
 import os
 import sys
 from datetime import datetime
-from typing import Any, Dict
+from typing import Any, Dict, Optional
 
 from dotenv import load_dotenv
 from langgraph.graph import END, StateGraph
@@ -52,6 +52,12 @@ async def run_workflow_async(config: Dict[str, Any]) -> AgentState:
         "warnings": [],
     }
 
+    # Add optional commit range if provided
+    if config.get("from_commit"):
+        initial_state["from_commit"] = config["from_commit"]
+    if config.get("to_commit"):
+        initial_state["to_commit"] = config["to_commit"]
+
     app = create_workflow(config)
     final_state = None
     async for state in app.astream(initial_state):
@@ -78,6 +84,18 @@ def main():
         help="LLM model to use",
         default="llama-3.1-8b-instant",
     )
+    parser.add_argument(
+        "--from-commit",
+        type=str,
+        help="Starting commit hash for commit range (exclusive)",
+        default=None,
+    )
+    parser.add_argument(
+        "--to-commit",
+        type=str,
+        help="Ending commit hash for commit range (inclusive), defaults to HEAD if --from-commit is specified",
+        default=None,
+    )
     parser.add_argument("--verbose", action="store_true", help="Enable verbose logging")
     args = parser.parse_args()
 
@@ -91,14 +109,24 @@ def main():
         logger.remove()
         logger.add(sys.stderr, level="INFO")
 
+    # Validate commit arguments
+    if args.to_commit and not args.from_commit:
+        logger.warning("--to-commit specified without --from-commit, will use automatic range detection")
+
     config = {
         "repo_path": os.path.abspath(args.repo_path),
         "groq_api_key": groq_api_key,
         "output_dir": args.output_dir,
         "model": args.model,
+        "from_commit": args.from_commit,
+        "to_commit": args.to_commit,
     }
 
     logger.info(f"Analyzing repository: {config['repo_path']}")
+    if args.from_commit:
+        to_ref = args.to_commit or "HEAD"
+        logger.info(f"Using commit range: {args.from_commit[:8]}..{to_ref[:8] if to_ref != 'HEAD' else 'HEAD'}")
+
     final_state = run_workflow(config)
 
     logger.info("Workflow completed!")

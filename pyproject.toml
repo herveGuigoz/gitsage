@@ -14,6 +14,9 @@ dependencies = [
     "loguru>=0.7.3",
 ]
 
+[project.scripts]
+gitsage = "gitsage.workflow:main"
+
 [tool.hatch.version]
 path = "src/gitsage/__about__.py"
 

@@ -69,6 +69,15 @@ def _get_commit_range(repo: Repo) -> Tuple[Optional[str], str]:
         return latest_tag.name, "HEAD"
 
 
+def _validate_commit_exists(repo: Repo, commit_ref: str) -> bool:
+    """Check if a commit exists in the repository."""
+    try:
+        repo.commit(commit_ref)
+        return True
+    except Exception:
+        return False
+
+
 def _get_commits(repo: Repo, start_ref: Optional[str], end_ref: str) -> List[CommitInfo]:
     """Retrieve commits in the specified range."""
     try:
@@ -92,7 +101,28 @@ def commit_discovery_node(state: AgentState) -> AgentState:
     logger.info("Executing Commit Discovery Node")
 
     repo = Repo(state["repo_path"])
-    if "since_ref" in state:
+
+    # Check if explicit commit range is provided
+    from_commit = state.get("from_commit")
+    to_commit = state.get("to_commit")
+
+    if from_commit:
+        # Validate from_commit exists
+        if not _validate_commit_exists(repo, from_commit):
+            raise ValueError(f"Commit '{from_commit}' does not exist in the repository")
+
+        # Use provided commits or default to_commit to HEAD
+        start_ref = from_commit
+        end_ref = to_commit if to_commit else "HEAD"
+
+        # Validate to_commit if provided
+        if to_commit and not _validate_commit_exists(repo, to_commit):
+            raise ValueError(f"Commit '{to_commit}' does not exist in the repository")
+
+        context = f"changes between {start_ref[:8]} and {end_ref[:8] if end_ref != 'HEAD' else 'HEAD'}"
+        logger.info(f"Using explicit commit range: {start_ref}..{end_ref}")
+
+    elif "since_ref" in state:
         start_ref = state["since_ref"]
         end_ref = "HEAD"
         context = f"commits since {start_ref}"
@@ -114,6 +144,10 @@ def commit_discovery_node(state: AgentState) -> AgentState:
 
     logger.info(f"Discovered {len(commits)} commits")
 
+    # Determine the version tag to use for naming
+    # Use the latest tag if available
+    version_tag = tags[0].name if tags else None
+
     # Update state with discoveries
     new_state: AgentState = {
         **state,
@@ -122,7 +156,7 @@ def commit_discovery_node(state: AgentState) -> AgentState:
         "context": context,
         "start_ref": start_ref,
         "end_ref": end_ref,
-        "last_tag": tags[0].name if tags else None,
+        "last_tag": version_tag,
         "all_tags": [tag.name for tag in tags],
     }
 

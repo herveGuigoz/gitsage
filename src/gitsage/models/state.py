@@ -20,6 +20,10 @@ class AgentState(TypedDict):
     groq_api_key: str
     model: str
 
+    # Optional commit range input
+    from_commit: Optional[str]
+    to_commit: Optional[str]
+
     # CommitDiscovery Node Output
     commits: List[CommitInfo]
     commit_count: int
