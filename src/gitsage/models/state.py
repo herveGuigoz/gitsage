@@ -20,6 +20,9 @@ class AgentState(TypedDict):
     groq_api_key: str
     model: str
 
+    # Optional knowledge context (markdown content)
+    knowledge: Optional[str]
+
     # Optional commit range input
     from_commit: Optional[str]
     to_commit: Optional[str]
