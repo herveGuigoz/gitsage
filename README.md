@@ -14,6 +14,7 @@ GitSage transforms your Git commit history into polished, user-friendly release 
 - Structured output that clearly communicates technical updates to users
 - Support for multiple output formats with Markdown as the default
 - Integration with modern LLM services through LangChain
+- Flexible commit range selection using commit hashes
 
 ## Getting Started
 
@@ -51,20 +52,52 @@ echo "GROQ_API_KEY=your-api-key-here" > .env
 UV's integrated run command handles both dependency installation and execution. For basic analysis of a repository:
 
 ```bash
-uv run python ./src/gitsage/workflow.py --repo-path /path/to/your/repo
+uv sync
+uv run gitsage --repo-path /path/to/your/repo
 ```
 
 For more control over the analysis process, GitSage supports additional parameters:
 
 ```bash
-uv run python ./src/gitsage/workflow.py \
+uv run gitsage \
   --repo-path /path/to/your/repo \
   --output-dir release_notes \
-  --model mixtral-8x7b-32768 \
+  --model llama-3.1-8b-instant \
   --verbose
 ```
 
+### Specifying a Commit Range
+
+You can generate release notes for a specific range of commits using the `--from-commit` and `--to-commit` options:
+
+```bash
+# Generate release notes between two specific commits
+uv run gitsage \
+  --repo-path /path/to/your/repo \
+  --from-commit abc1234def5678 \
+  --to-commit 9876fed4321cba
+
+# Generate release notes from a specific commit to HEAD
+uv run gitsage \
+  --repo-path /path/to/your/repo \
+  --from-commit abc1234def5678
+
+# Use automatic detection based on tags (default behavior)
+uv run gitsage --repo-path /path/to/your/repo
+```
+
 The UV run command ensures all dependencies are properly resolved before execution, eliminating the need for separate virtual environment management steps.
+
+### Command Line Options
+
+| Option | Description | Default |
+|--------|-------------|---------|
+| `--repo-path` | Path to the Git repository | `.` (current directory) |
+| `--output-dir` | Output directory for release notes | `release_notes` |
+| `--model` | LLM model to use | `llama-3.1-8b-instant` |
+| `--from-commit` | Starting commit hash (exclusive) | Auto-detect |
+| `--to-commit` | Ending commit hash (inclusive) | `HEAD` |
+| `--verbose` | Enable verbose logging | `false` |
 
 ## Output Example
 
@@ -78,7 +111,7 @@ Generated on: 2025-01-08
 This release includes 2 changes:
 - 2 improvements and fixes
 
-**Note:** This release has been marked as `high` impact
+**Note:** This release has been marked as `high` risk.
 
 ## Changes & Improvements
 - **Fixed an issue with a test**
@@ -92,11 +125,11 @@ This release includes 2 changes:
 
 GitSage employs a node-based architecture using LangGraph, maintaining contextual awareness throughout the release notes generation process. The system processes Git commits through five specialized nodes:
 
-1. Commit Discovery: Retrieves and organizes repository changes
-2. Analysis Planning: Evaluates commit quality and plans processing strategy
-3. Code Context: Performs deep analysis of code modifications
-4. Analysis: Synthesizes commit information with technical context
-5. Release Notes Renderer: Transforms analysis into polished documentation
+1. **Commit Discovery**: Retrieves and organizes repository changes, supporting both automatic tag-based detection and explicit commit range specification
+2. **Analysis Planning**: Evaluates commit quality and plans processing strategy
+3. **Code Context**: Performs deep analysis of code modifications
+4. **Analysis**: Synthesizes commit information with technical context
+5. **Release Notes Renderer**: Transforms analysis into polished documentation
 
 ## Contributing
 
