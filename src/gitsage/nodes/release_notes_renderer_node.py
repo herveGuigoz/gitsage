@@ -63,7 +63,6 @@ def _get_project_info(state: AgentState) -> tuple[str, Optional[str], datetime]:
     # Extract project name from repo path
     repo_path = state.get("repo_path", "")
     project_name = os.path.basename(repo_path)
-
     # Clean up project name (remove .git if present)
     project_name = project_name.replace(".git", "").replace("-", " ").replace("_", " ").title()
 

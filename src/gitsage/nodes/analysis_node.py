@@ -31,6 +31,8 @@ CHANGE_ANALYSIS_TEMPLATE = """
 You are an expert at analyzing software changes for release notes.
 Analyze this change combining commit information and technical context.
 
+{knowledge_section}
+
 Commit Information:
 {commit_info}
 
@@ -60,6 +62,7 @@ IMPORTANT FORMATTING RULES:
 7. For the impact field:
    - Focus on user-visible changes
    - Keep it simple and clear
+8. Use the provided knowledge to make descriptions more relevant and contextual
 
 Example with good formatting:
 {{
@@ -68,6 +71,21 @@ Example with good formatting:
     "impact": "Channel logos now have a clearer background making them easier to read",
     "breaking": false
 }}
+"""
+
+
+def _format_knowledge_section(state: AgentState) -> str:
+    """Format knowledge for inclusion in the prompt."""
+    knowledge = state.get("knowledge")
+    if not knowledge:
+        return ""
+
+    return f"""Project Knowledge:
+---
+{knowledge}
+---
+
+Use this knowledge to make the release notes more relevant and contextual.
 """
 
 
@@ -130,7 +148,12 @@ def _create_technical_context(commit_hash: str, code_context: Any) -> Dict[str, 
     return context
 
 
-async def analyze_change(commit_info: Any, technical_context: Dict[str, Any], change_analyzer: Any) -> ChangeAnalysis:
+async def analyze_change(
+    commit_info: Any,
+    technical_context: Dict[str, Any],
+    change_analyzer: Any,
+    knowledge_section: str
+) -> ChangeAnalysis:
     """Analyze a single change combining commit and technical information."""
 
     # Prepare analysis input
@@ -143,6 +166,7 @@ async def analyze_change(commit_info: Any, technical_context: Dict[str, Any], ch
             "files_changed": commit_info.files_changed,
         },
         "technical_context": technical_context,
+        "knowledge_section": knowledge_section,
     }
 
     # Get LLM analysis
@@ -180,11 +204,20 @@ async def analysis_node(state: AgentState) -> AgentState:
             raise ValueError("analysis_plan is required in AgentState")
 
         logger.info("Executing Analysis Node")
+
+        # Format knowledge for prompts
+        knowledge_section = _format_knowledge_section(state)
+        if knowledge_section:
+            logger.info("Using knowledge for analysis")
+
         # Initialize LLM and chains
         llm = ChatGroq(groq_api_key=state["groq_api_key"], model=state["model"])
 
         change_analyzer = (
-            PromptTemplate(template=CHANGE_ANALYSIS_TEMPLATE, input_variables=["commit_info", "technical_context"])
+            PromptTemplate(
+                template=CHANGE_ANALYSIS_TEMPLATE,
+                input_variables=["commit_info", "technical_context", "knowledge_section"]
+            )
             | llm
             | JsonOutputParser()
         )
@@ -199,7 +232,10 @@ async def analysis_node(state: AgentState) -> AgentState:
 
                 # Analyze change
                 analysis = await analyze_change(
-                    commit_info=commit, technical_context=technical_context, change_analyzer=change_analyzer
+                    commit_info=commit,
+                    technical_context=technical_context,
+                    change_analyzer=change_analyzer,
+                    knowledge_section=knowledge_section,
                 )
 
                 analyzed_changes.append(analysis)

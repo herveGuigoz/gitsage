@@ -58,6 +58,10 @@ async def run_workflow_async(config: Dict[str, Any]) -> AgentState:
     if config.get("to_commit"):
         initial_state["to_commit"] = config["to_commit"]
 
+    # Add knowledge if provided
+    if config.get("knowledge"):
+        initial_state["knowledge"] = config["knowledge"]
+
     app = create_workflow(config)
     final_state = None
     async for state in app.astream(initial_state):
@@ -71,6 +75,19 @@ async def run_workflow_async(config: Dict[str, Any]) -> AgentState:
 def run_workflow(config: Dict[str, Any]) -> AgentState:
     """Synchronous wrapper for the async workflow."""
     return asyncio.run(run_workflow_async(config))
+
+
+def load_knowledge(knowledge_path: str) -> Optional[str]:
+    """Load knowledge from a markdown file."""
+    try:
+        with open(knowledge_path, "r", encoding="utf-8") as f:
+            return f.read()
+    except FileNotFoundError:
+        logger.error(f"Knowledge file not found: {knowledge_path}")
+        return None
+    except Exception as e:
+        logger.error(f"Error loading knowledge file: {e}")
+        return None
 
 
 def main():
@@ -96,6 +113,12 @@ def main():
         help="Ending commit hash for commit range (inclusive), defaults to HEAD if --from-commit is specified",
         default=None,
     )
+    parser.add_argument(
+        "--knowledge",
+        type=str,
+        help="Path to a markdown file containing project knowledge and context",
+        default=None,
+    )
     parser.add_argument("--verbose", action="store_true", help="Enable verbose logging")
     args = parser.parse_args()
 
@@ -113,6 +136,13 @@ def main():
     if args.to_commit and not args.from_commit:
         logger.warning("--to-commit specified without --from-commit, will use automatic range detection")
 
+    # Load knowledge from file if provided
+    knowledge = None
+    if args.knowledge:
+        knowledge = load_knowledge(args.knowledge)
+        if knowledge is None:
+            sys.exit(1)
+
     config = {
         "repo_path": os.path.abspath(args.repo_path),
         "groq_api_key": groq_api_key,
@@ -120,12 +150,15 @@ def main():
         "model": args.model,
         "from_commit": args.from_commit,
         "to_commit": args.to_commit,
+        "knowledge": knowledge,
     }
 
     logger.info(f"Analyzing repository: {config['repo_path']}")
     if args.from_commit:
         to_ref = args.to_commit or "HEAD"
         logger.info(f"Using commit range: {args.from_commit[:8]}..{to_ref[:8] if to_ref != 'HEAD' else 'HEAD'}")
+    if knowledge:
+        logger.info("Using knowledge file for context")
 
     final_state = run_workflow(config)
 
